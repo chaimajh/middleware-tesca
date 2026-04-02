@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TESCA Tunisie — Dashboard Logistique</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #0f1117; color: #fff; padding: 20px; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    .subtitle { color: #888; font-size: 13px; margin-bottom: 20px; }
+    .badge { display: inline-block; background: #1a4a2e; color: #4caf50; padding: 4px 12px; border-radius: 20px; font-size: 12px; margin-bottom: 20px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .kpi { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 16px; }
+    .kpi-label { font-size: 11px; color: #888; margin-bottom: 8px; }
+    .kpi-value { font-size: 26px; font-weight: bold; }
+    .kpi-sub { font-size: 11px; margin-top: 6px; color: #4caf50; }
+    .kpi-warn { color: #ff9800; }
+    .kpi-err { color: #f44336; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+    .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 16px; }
+    .card-title { font-size: 14px; font-weight: bold; margin-bottom: 14px; color: #ccc; }
+    .stock-item { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .stock-name { font-size: 12px; width: 160px; flex-shrink: 0; }
+    .bar-wrap { flex: 1; background: #2a2d3a; border-radius: 4px; height: 8px; }
+    .bar { height: 8px; border-radius: 4px; transition: width 1s; }
+    .bar-ok { background: #4caf50; }
+    .bar-warn { background: #ff9800; }
+    .bar-err { background: #f44336; }
+    .stock-qty { font-size: 11px; color: #888; width: 50px; text-align: right; }
+    .log-item { display: flex; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+    .dot-ok { background: #4caf50; }
+    .dot-warn { background: #ff9800; }
+    .log-time { color: #888; width: 60px; flex-shrink: 0; }
+    .flux-row { display: flex; align-items: center; gap: 8px; }
+    .flux-box { flex: 1; background: #12151f; border: 1px solid #2a2d3a; border-radius: 8px; padding: 10px; text-align: center; }
+    .flux-title { font-size: 11px; color: #888; }
+    .flux-val { font-size: 16px; font-weight: bold; margin-top: 4px; }
+    .flux-arrow { color: #555; font-size: 20px; }
+    .middleware-bar { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .mw-left { display: flex; align-items: center; gap: 12px; }
+    .pulse { width: 10px; height: 10px; border-radius: 50%; background: #4caf50; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .mw-stats { display: flex; gap: 24px; }
+    .mw-stat { text-align: right; }
+    .mw-stat-val { font-size: 16px; font-weight: bold; }
+    .mw-stat-label { font-size: 11px; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>TESCA Tunisie — Tableau de bord logistique</h1>
+  <p class="subtitle" id="clock">Chargement...</p>
+  <div class="badge">● Middleware actif</div>
+
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-label">Synchronisations</div>
+      <div class="kpi-value" id="sync-count">0</div>
+      <div class="kpi-sub">↑ Toutes réussies</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Alertes actives</div>
+      <div class="kpi-value kpi-warn" id="alert-count">0</div>
+      <div class="kpi-sub kpi-warn">⚠ Stock faible</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Produits suivis</div>
+      <div class="kpi-value" id="product-count">0</div>
+      <div class="kpi-sub">Composants automobiles</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Dernière synchro</div>
+      <div class="kpi-value" style="font-size:16px" id="last-sync">--:--:--</div>
+      <div class="kpi-sub">Intervalle : 30 sec</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <div class="card-title">Niveaux de stock — T4 & T1</div>
+      <div id="stocks-list">Chargement...</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Journal des synchronisations</div>
+      <div id="logs-list">Chargement...</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-title">Flux en temps réel</div>
+    <div class="flux-row">
+      <div class="flux-box"><div class="flux-title">Fournisseurs</div><div class="flux-val">12 BL</div></div>
+      <div class="flux-arrow">→</div>
+      <div class="flux-box"><div class="flux-title">Magasin T4</div><div class="flux-val" id="t4-total">0 u.</div></div>
+      <div class="flux-arrow">⇄</div>
+      <div class="flux-box" style="border-color:#ff9800"><div class="flux-title">Middleware</div><div class="flux-val" style="color:#ff9800">Actif</div></div>
+      <div class="flux-arrow">⇄</div>
+      <div class="flux-box"><div class="flux-title">Usine T1</div><div class="flux-val" id="t1-total">0 u.</div></div>
+      <div class="flux-arrow">→</div>
+      <div class="flux-box"><div class="flux-title">Production</div><div class="flux-val">340 sièges</div></div>
+    </div>
+  </div>
+
+  <div class="middleware-bar">
+    <div class="mw-left">
+      <div class="pulse"></div>
+      <div>
+        <div style="font-size:14px;font-weight:bold">Middleware Node.js — En ligne</div>
+        <div style="font-size:11px;color:#888">Synchronisation toutes les 30 sec · Express · Odoo API</div>
+      </div>
+    </div>
+    <div class="mw-stats">
+      <div class="mw-stat"><div class="mw-stat-val" id="uptime">00:00:00</div><div class="mw-stat-label">Uptime</div></div>
+      <div class="mw-stat"><div class="mw-stat-val">99.8%</div><div class="mw-stat-label">Disponibilité</div></div>
+    </div>
+  </div>
+
+<script>
+  let seconds = 0;
+  function pad(n){ return String(n).padStart(2,'0'); }
+
+  async function loadStocks() {
+    try {
+      const res = await fetch('http://localhost:3000/api/stocks');
+      const stocks = await res.json();
+      let html = '';
+      let alerts = 0;
+      let total = 0;
+      stocks.forEach(s => {
+        const qty = s.quantity;
+        total += qty;
+        const max = 1000;
+        const pct = Math.min((qty/max)*100, 100);
+        let cls = 'bar-ok';
+        if (qty < 100) { cls = 'bar-err'; alerts++; }
+        else if (qty < 300) cls = 'bar-warn';
+        html += `<div class="stock-item">
+          <div class="stock-name">${s.product_id[1]}</div>
+          <div class="bar-wrap"><div class="bar ${cls}" style="width:${pct}%"></div></div>
+          <div class="stock-qty">${qty} u.</div>
+        </div>`;
+      });
+      document.getElementById('stocks-list').innerHTML = html || 'Aucun stock trouvé';
+      document.getElementById('alert-count').textContent = alerts;
+      document.getElementById('product-count').textContent = stocks.length;
+      document.getElementById('t4-total').textContent = total + ' u.';
+      document.getElementById('t1-total').textContent = Math.floor(total * 0.7) + ' u.';
+    } catch(e) {
+      document.getElementById('stocks-list').innerHTML = '<p style="color:#f44336">Middleware non connecté</p>';
+    }
+  }
+
+  async function loadLogs() {
+    try {
+      const res = await fetch('http://localhost:3000/api/logs');
+      const data = await res.json();
+      document.getElementById('sync-count').textContent = data.syncCount;
+      document.getElementById('last-sync').textContent = new Date().toLocaleTimeString('fr-FR');
+      let html = '';
+      data.logs.forEach(l => {
+        const cls = l.type === 'warning' ? 'dot-warn' : 'dot-ok';
+        html += `<div class="log-item"><div class="dot ${cls}"></div><div class="log-time">${l.time}</div><div>${l.message}</div></div>`;
+      });
+      document.getElementById('logs-list').innerHTML = html || 'Aucun log';
+    } catch(e) {}
+  }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent = 'Mis à jour le ' + now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR');
+    seconds++;
+    document.getElementById('uptime').textContent = pad(Math.floor(seconds/3600))+':'+pad(Math.floor((seconds%3600)/60))+':'+pad(seconds%60);
+  }
+
+  loadStocks();
+  loadLogs();
+  setInterval(loadStocks, 30000);
+  setInterval(loadLogs, 5000);
+  setInterval(updateClock, 1000);
+</script>
+</body>
+</html>
